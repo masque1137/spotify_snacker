@@ -1,5 +1,6 @@
 from pathlib import Path
 import pandas as pd
+from datetime import timedelta
 
 
 def ensure_results_directory(results_dir='Results'):
@@ -23,7 +24,7 @@ def filter_by_date_range(df, start_date=None, end_date=None, date_column='ts'):
     Args:
         df (pd.DataFrame): The streaming data DataFrame
         start_date (datetime): Start date for filtering (inclusive)
-        end_date (datetime): End date for filtering (inclusive)
+        end_date (datetime): End date for filtering (inclusive: the whole end day is kept)
         date_column (str): Name of the date column to filter on
         
     Returns:
@@ -46,11 +47,13 @@ def filter_by_date_range(df, start_date=None, end_date=None, date_column='ts'):
         print(f"Filtered to records from {start_date.date()} onwards")
     
     if end_date:
-        # Make end_date timezone-aware if the column has timezone info
+        # Include the whole end day: keep everything before midnight of the following day
+        end_exclusive = pd.Timestamp(end_date).normalize() + timedelta(days=1)
+        # Make end bound timezone-aware if the column has timezone info
         if filtered_df[date_column].dt.tz is not None:
-            end_date = pd.to_datetime(end_date).tz_localize('UTC')
-        filtered_df = filtered_df[filtered_df[date_column] <= end_date]
-        print(f"Filtered to records up to {end_date.date()}")
+            end_exclusive = end_exclusive.tz_localize('UTC')
+        filtered_df = filtered_df[filtered_df[date_column] < end_exclusive]
+        print(f"Filtered to records up to and including {pd.Timestamp(end_date).date()}")
     
     print(f"Records after date filtering: {len(filtered_df)}")
 
@@ -60,13 +63,12 @@ def filter_by_date_range(df, start_date=None, end_date=None, date_column='ts'):
 
 def filter_by_bools(df, spotify_defined_play=False, music_only_mode=False):
     """
-    Filter the DataFrame by date range.
+    Filter the DataFrame by play length and content type.
     
     Args:
         df (pd.DataFrame): The streaming data DataFrame
-        start_date (datetime): Start date for filtering (inclusive)
-        end_date (datetime): End date for filtering (inclusive)
-        date_column (str): Name of the date column to filter on
+        spotify_defined_play (bool): Keep only plays of 30+ seconds
+        music_only_mode (bool): Drop podcasts and content credited to "Spotify"
         
     Returns:
         pd.DataFrame: Filtered DataFrame

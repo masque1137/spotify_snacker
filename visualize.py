@@ -3,6 +3,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 from pathlib import Path
 
+from chart_common import skip_tracked, to_bool
+
 
 def _get_datetime_series(df, date_column='ts'):
     """Return a normalized datetime series for the requested date column."""
@@ -24,8 +26,8 @@ def _format_timestamp(timestamp):
     return timestamp.strftime('%Y-%m-%d %H:%M:%S')
 
 
-def _build_title_with_time_range(title, df, date_column='ts', timezone=None):
-    """Append the dataframe-derived time range to a chart title."""
+def _build_title_with_time_range(title, df, date_column='ts', timezone=None, note=None):
+    """Append the dataframe-derived time range (and an optional note) to a chart title."""
     timestamps = _get_datetime_series(df, date_column)
     if timestamps is None:
         return title
@@ -42,7 +44,10 @@ def _build_title_with_time_range(title, df, date_column='ts', timezone=None):
 
     start_time = _format_timestamp(timestamps.min())
     end_time = _format_timestamp(timestamps.max())
-    return f'{title}<br><sup>{start_time} to {end_time}</sup>'
+    subtitle = f'{start_time} to {end_time}'
+    if note:
+        subtitle = f'{subtitle} · {note}'
+    return f'{title}<br><sup>{subtitle}</sup>'
 
 
 def _get_expanded_year_palette():
@@ -158,7 +163,8 @@ def create_listening_histogram(df, date_column='ts', output_dir='Results'):
         daily_counts,
         x='date',
         y='track_count',
-        title=_build_title_with_time_range('Tracks Listened Per Day', df, date_column=date_column),
+        title=_build_title_with_time_range('Daily Listening Histogram', df, date_column=date_column,
+                                           note='tracks played per day'),
         labels={'date': 'Date', 'track_count': 'Number of Tracks'},
         color='track_count',
         color_continuous_scale='Viridis'
@@ -172,7 +178,7 @@ def create_listening_histogram(df, date_column='ts', output_dir='Results'):
     )
     
     # Save to HTML
-    output_path = Path(output_dir) / 'listening_histogram.html'
+    output_path = Path(output_dir) / 'daily_listening_histogram.html'
     fig.write_html(output_path)
     print(f"Histogram saved to: {output_path}")
     
@@ -214,7 +220,7 @@ def create_hourly_listening_pattern(df, date_column='ts', timezone='America/New_
         x='hour',
         y='track_count',
         title=_build_title_with_time_range(
-            f'Listening Patterns by Hour of Day ({timezone})',
+            f'Hourly Listening Patterns ({timezone})',
             df,
             date_column=date_column,
             timezone=timezone,
@@ -231,7 +237,7 @@ def create_hourly_listening_pattern(df, date_column='ts', timezone='America/New_
     )
     
     # Save to HTML
-    output_path = Path(output_dir) / 'hourly_listening_pattern.html'
+    output_path = Path(output_dir) / 'hourly_listening_patterns.html'
     fig.write_html(output_path)
     print(f"Hourly pattern saved to: {output_path}")
     
@@ -264,7 +270,8 @@ def create_monthly_listening_trend(df, date_column='ts', output_dir='Results'):
         monthly_counts,
         x='year_month',
         y='track_count',
-        title=_build_title_with_time_range('Monthly Listening Trend', df, date_column=date_column),
+        title=_build_title_with_time_range('Monthly Trends', df, date_column=date_column,
+                                           note='tracks played per month'),
         labels={'year_month': 'Month', 'track_count': 'Number of Tracks'},
         markers=True
     )
@@ -276,7 +283,7 @@ def create_monthly_listening_trend(df, date_column='ts', output_dir='Results'):
     )
     
     # Save to HTML
-    output_path = Path(output_dir) / 'monthly_listening_trend.html'
+    output_path = Path(output_dir) / 'monthly_trends.html'
     fig.write_html(output_path)
     print(f"Monthly trend saved to: {output_path}")
     
@@ -309,9 +316,10 @@ def create_top_artists_chart(df, artist_column='master_metadata_album_artist_nam
         x='play_count',
         orientation='h',
         title=_build_title_with_time_range(
-            f'Top {top_n} Artists by Play Count',
+            'Top Artists',
             df,
             date_column=date_column,
+            note=f'top {top_n} by play count',
         ),
         labels={'artist': 'Artist', 'play_count': 'Number of Plays'},
         color='play_count',
@@ -362,9 +370,10 @@ def create_top_tracks_chart(df, track_column='master_metadata_track_name',
         x='play_count',
         orientation='h',
         title=_build_title_with_time_range(
-            f'Top {top_n} Tracks by Play Count',
+            'Top Tracks',
             df,
             date_column=date_column,
+            note=f'top {top_n} by play count',
         ),
         labels={'track': 'Track - Artist', 'play_count': 'Number of Plays'},
         color='play_count',
@@ -434,9 +443,10 @@ def create_top_tracks_first_heard_by_year_chart(
             'first_heard': False,
         },
         title=_build_title_with_time_range(
-            f'First Heard Date vs Yearly Top {top_n} Track Rank',
+            'First Heard vs Yearly Rank',
             working_df,
             date_column=date_column,
+            note=f"each year's top {top_n} tracks by when you first heard them",
         ),
         labels={
             'first_heard': 'First Time Heard',
@@ -455,7 +465,7 @@ def create_top_tracks_first_heard_by_year_chart(
     )
     fig.update_yaxes(autorange='reversed', dtick=1)
 
-    output_path = Path(output_dir) / 'top_tracks_first_heard_by_year.html'
+    output_path = Path(output_dir) / 'first_heard_vs_yearly_rank.html'
     fig.write_html(output_path)
     print(f"Top tracks first-heard-by-year chart saved to: {output_path}")
 
@@ -529,9 +539,10 @@ def create_top_tracks_first_heard_same_year_percentage_chart(
             'top_track_count': True,
         },
         title=_build_title_with_time_range(
-            f'Percent of Yearly Top {top_n} Tracks First Heard in the Same Year',
+            'Same-Year Discovery Rate',
             working_df,
             date_column=date_column,
+            note=f"share of each year's top {top_n} tracks first heard that same year",
         ),
         labels={
             'year_label': 'Year',
@@ -545,7 +556,7 @@ def create_top_tracks_first_heard_same_year_percentage_chart(
     fig.update_layout(showlegend=False)
     fig.update_yaxes(range=[0, 100], ticksuffix='%')
 
-    output_path = Path(output_dir) / 'top_tracks_first_heard_same_year_percentage.html'
+    output_path = Path(output_dir) / 'same_year_discovery_rate.html'
     fig.write_html(output_path)
     print(f"Top tracks first-heard same-year percentage chart saved to: {output_path}")
 
@@ -583,10 +594,17 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
     # Create combined track-artist identifier
     df['track_artist'] = df[track_column] + ' - ' + df[artist_column]
     
-    # Analysis using 'skipped' column if available
+    # Analysis using 'skipped' column if available.
+    # Only months where Spotify actually logged skips are used: in some stretches of
+    # history `skipped` is False for every play, which would read as a 0% skip rate.
     if skipped_column in df.columns:
+        tracked_df = skip_tracked(df).copy()
+        tracked_df[skipped_column] = to_bool(tracked_df[skipped_column])
+        skip_note = f'only months where Spotify logged skips ({len(tracked_df) / max(len(df), 1):.0%} of plays)'
+        print(f"Skip charts: using {len(tracked_df)} of {len(df)} plays from months with skip data")
+
         # Most skipped tracks
-        skipped_df = df[df[skipped_column] == True].copy()
+        skipped_df = tracked_df[tracked_df[skipped_column] == True].copy()
         if not skipped_df.empty:
             most_skipped = skipped_df['track_artist'].value_counts().head(top_n).reset_index()
             most_skipped.columns = ['track', 'skip_count']
@@ -597,9 +615,10 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 x='skip_count',
                 orientation='h',
                 title=_build_title_with_time_range(
-                    f'Top {top_n} Most Skipped Tracks',
+                    'Most Skipped Tracks',
                     df,
                     date_column=date_column,
+                    note=f'top {top_n} by skip count; {skip_note}',
                 ),
                 labels={'track': 'Track - Artist', 'skip_count': 'Times Skipped'},
                 color='skip_count',
@@ -617,7 +636,7 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
             output_paths.append(str(output_path))
         
         # Least skipped tracks (among tracks played multiple times)
-        track_stats = df.groupby('track_artist').agg({
+        track_stats = tracked_df.groupby('track_artist').agg({
             skipped_column: ['sum', 'count']
         }).reset_index()
         track_stats.columns = ['track', 'skip_count', 'total_plays']
@@ -634,9 +653,10 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 x='skip_rate',
                 orientation='h',
                 title=_build_title_with_time_range(
-                    f'Top {top_n} Least Likely to be Skipped Tracks (min 10 plays)',
+                    'Least Likely to Skip',
                     df,
                     date_column=date_column,
+                    note=f'{top_n} lowest skip rates, min 10 plays; {skip_note}',
                 ),
                 labels={'track': 'Track - Artist', 'skip_rate': 'Skip Rate'},
                 color='skip_rate',
@@ -648,7 +668,7 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 showlegend=False
             )
             
-            output_path = Path(output_dir) / 'least_skipped_tracks.html'
+            output_path = Path(output_dir) / 'least_likely_to_skip.html'
             fig.write_html(output_path)
             print(f"Least skipped tracks chart saved to: {output_path}")
             output_paths.append(str(output_path))
@@ -661,9 +681,10 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 x='skip_rate',
                 orientation='h',
                 title=_build_title_with_time_range(
-                    f'Top {top_n} Most Likely to be Skipped Tracks (min 10 plays)',
+                    'Most Likely to Skip',
                     df,
                     date_column=date_column,
+                    note=f'{top_n} highest skip rates, min 10 plays; {skip_note}',
                 ),
                 labels={'track': 'Track - Artist', 'skip_rate': 'Skip Rate'},
                 color='skip_rate',
@@ -675,7 +696,7 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 showlegend=False
             )
             
-            output_path = Path(output_dir) / 'most_likely_skipped_tracks.html'
+            output_path = Path(output_dir) / 'most_likely_to_skip.html'
             fig.write_html(output_path)
             print(f"Most likely skipped tracks chart saved to: {output_path}")
             output_paths.append(str(output_path))
@@ -696,9 +717,10 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 x='skip_count',
                 orientation='h',
                 title=_build_title_with_time_range(
-                    f'Top {top_n} Most Skipped Tracks (by skip button)',
+                    'Skip Button Analysis',
                     df,
                     date_column=date_column,
+                    note=f'top {top_n} tracks ended with the forward button',
                 ),
                 labels={'track': 'Track - Artist', 'skip_count': 'Times Skipped'},
                 color='skip_count',
@@ -710,7 +732,7 @@ def create_skip_analysis_charts(df, track_column='master_metadata_track_name',
                 showlegend=False
             )
             
-            output_path = Path(output_dir) / 'most_skipped_by_button.html'
+            output_path = Path(output_dir) / 'skip_button_analysis.html'
             fig.write_html(output_path)
             print(f"Most skipped tracks (by button) chart saved to: {output_path}")
             output_paths.append(str(output_path))
@@ -727,7 +749,6 @@ def create_generic_pie(df, column, title, date_column='ts', output_dir='Results'
         title (str): Title of the pie chart
         date_column (str): Name of the date column
         output_dir (str): Directory to save the output HTML file
-        filename (str): Name of the output HTML file
     """
     # Count occurrences of each category
     category_counts = df[column].value_counts().reset_index()
@@ -742,7 +763,7 @@ def create_generic_pie(df, column, title, date_column='ts', output_dir='Results'
         color_discrete_sequence=px.colors.sequential.RdBu
     )
     
-    filename=f'{title}_pie_chart.html'
+    filename = title.lower().replace(' ', '_') + '.html'
     # Save to HTML
     output_path = Path(output_dir) / filename
     fig.write_html(output_path)
